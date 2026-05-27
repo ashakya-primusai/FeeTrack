@@ -15,7 +15,7 @@ export function PWARegister() {
       .register("/sw.js")
       .then((registration) => registration.update())
       .catch(() => {
-        // SW optional for local dev
+        // PWA optional — app works without service worker
       });
   }, []);
 

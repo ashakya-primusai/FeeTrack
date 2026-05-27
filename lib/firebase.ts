@@ -1,6 +1,7 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
+import { isFirebaseConfigured } from "./firebase-config";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -12,6 +13,12 @@ const firebaseConfig = {
 };
 
 function createApp(name?: string): FirebaseApp {
+  if (!isFirebaseConfigured()) {
+    throw new Error(
+      "Firebase is not configured. Add NEXT_PUBLIC_FIREBASE_* env vars and redeploy.",
+    );
+  }
+
   const existing = name
     ? getApps().find((a) => a.name === name)
     : getApps()[0];

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { FirebaseGuard } from "@/components/FirebaseGuard";
 import { PWARegister } from "@/components/PWARegister";
 import "./globals.css";
 
@@ -44,7 +45,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} h-full`}>
       <body className="min-h-dvh bg-gray-50 font-sans text-gray-900 antialiased">
-        {children}
+        <FirebaseGuard>{children}</FirebaseGuard>
         <PWARegister />
       </body>
     </html>

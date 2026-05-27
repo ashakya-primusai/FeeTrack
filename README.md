@@ -6,33 +6,37 @@ Mobile-focused PWA for tracking client fee subscriptions. Multi-tenant: super ad
 
 ```bash
 npm install
-cp .env.example .env.local
+cp .env.example .env.local   # paste Firebase web config
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000)
 
-## Accounts
+**Super admin:** `anurag` / `anurag@devil` → `/admin`  
+**Business owner:** email + password you create in admin → `/dashboard`
 
-| Role | Login | Goes to |
-|------|--------|---------|
-| **Super admin** (you) | Username: `anurag` · Password: `anurag@devil` | `/admin` — create businesses |
-| **Business owner** | Email + password you set when creating the business | `/dashboard` — manage clients |
+## Deploy on Vercel
 
-## Firebase setup
+1. Push the repo to GitHub and import the project in [Vercel](https://vercel.com).
+2. **Settings → Environment Variables** — add all six (copy from `.env.local`):
 
-1. **Firestore** — create database (test mode OK for dev).
-2. **Authentication** → Sign-in method → enable **Email/Password**.
-3. Copy web config into `.env.local`.
-4. Deploy `firestore.rules` (or paste in console).
+   | Variable | Example |
+   |----------|---------|
+   | `NEXT_PUBLIC_FIREBASE_API_KEY` | `AIzaSy...` |
+   | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `feetrack-d8552.firebaseapp.com` |
+   | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | `feetrack-d8552` |
+   | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | `feetrack-d8552.firebasestorage.app` |
+   | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | `899500456485` |
+   | `NEXT_PUBLIC_FIREBASE_APP_ID` | `1:899500456485:web:...` |
 
-Restart dev server after env changes.
+3. Enable for **Production**, **Preview**, and **Development**.
+4. **Deployments → Redeploy** (required — `NEXT_PUBLIC_*` vars are baked in at build time).
+5. In Firebase Console: enable **Firestore** and **Authentication → Email/Password**.
 
-## Super admin flow
+If the site shows “Firebase not configured”, env vars were missing at build — add them and redeploy.
 
-1. Sign in as `anurag` / `anurag@devil`
-2. **Add business** — business name, owner email, password
-3. Owner signs in at `/login` with that email and password
+## Firebase (local)
 
-Each business’s clients are isolated by `businessId` in Firestore.
-# FeeTrack
+1. Firestore database created (test mode OK for dev).
+2. Email/Password auth enabled.
+3. Paste `firestore.rules` in Firestore → Rules if needed.
