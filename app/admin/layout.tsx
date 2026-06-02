@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { isSuperAdmin } from "@/lib/auth";
 import { AdminTopbar } from "@/components/AdminTopbar";
+import { useSuperAdminSession } from "@/lib/use-superadmin-session";
 
 export default function AdminLayout({
   children,
@@ -11,15 +11,15 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const authed = isSuperAdmin();
+  const { status, isSuperAdmin } = useSuperAdminSession();
 
   useEffect(() => {
-    if (!authed) {
+    if (status === "unauthenticated") {
       router.replace("/login");
     }
-  }, [authed, router]);
+  }, [status, router]);
 
-  if (!authed) {
+  if (status === "loading" || !isSuperAdmin) {
     return null;
   }
 

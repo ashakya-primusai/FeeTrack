@@ -4,13 +4,16 @@ import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { clearSession } from "@/lib/auth";
 import { signOutFirebase } from "@/lib/owner-auth";
+import { useSuperAdminSession } from "@/lib/use-superadmin-session";
 
 export function AdminTopbar() {
   const router = useRouter();
+  const { signOut } = useSuperAdminSession();
 
   async function handleSignOut() {
     await signOutFirebase();
     clearSession();
+    await signOut();
     router.replace("/login");
   }
 

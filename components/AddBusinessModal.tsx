@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { validateBusinessFeatures } from "@/lib/business-features";
 import { createBusiness } from "@/lib/businesses-db";
+import { FeatureToggles } from "./FeatureToggles";
 import { Button } from "./ui/Button";
 import { Modal } from "./ui/Modal";
 
@@ -19,14 +21,22 @@ export function AddBusinessModal({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [clientsEnabled, setClientsEnabled] = useState(true);
+  const [leadsEnabled, setLeadsEnabled] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  function handleClose() {
+  function resetForm() {
     setName("");
     setEmail("");
     setPassword("");
+    setClientsEnabled(true);
+    setLeadsEnabled(true);
     setError("");
+  }
+
+  function handleClose() {
+    resetForm();
     onClose();
   }
 
@@ -44,12 +54,25 @@ export function AddBusinessModal({
       return;
     }
 
+    const featureError = validateBusinessFeatures({
+      clientsEnabled,
+      leadsEnabled,
+    });
+    if (featureError) {
+      setError(featureError);
+      return;
+    }
+
     setSaving(true);
     setError("");
     try {
-      await createBusiness(name, email, password);
+      await createBusiness(name, email, password, {
+        clientsEnabled,
+        leadsEnabled,
+      });
       onAdded(name.trim());
-      handleClose();
+      resetForm();
+      onClose();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to create business.",
@@ -84,6 +107,20 @@ export function AddBusinessModal({
           value={password}
           onChange={setPassword}
           hint="Owner uses this email and password to sign in"
+        />
+
+        <FeatureToggles
+          clientsEnabled={clientsEnabled}
+          leadsEnabled={leadsEnabled}
+          disabled={saving}
+          onClientsChange={(enabled) => {
+            setClientsEnabled(enabled);
+            setError("");
+          }}
+          onLeadsChange={(enabled) => {
+            setLeadsEnabled(enabled);
+            setError("");
+          }}
         />
 
         {error && (

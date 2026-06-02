@@ -3,13 +3,12 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import {
-  clearSession,
-  getSession,
-  isSuperAdmin,
-  loginSuperAdmin,
-} from "@/lib/auth";
+import { clearSession, getSession } from "@/lib/auth";
 import { signInOwner, signOutFirebase } from "@/lib/owner-auth";
+import {
+  fetchSuperAdminSession,
+  loginSuperAdmin,
+} from "@/lib/superadmin-auth.client";
 import { useAuthReady } from "@/lib/use-auth-ready";
 import { Button } from "@/components/ui/Button";
 
@@ -24,12 +23,17 @@ export default function LoginPage() {
   useEffect(() => {
     if (!authReady) return;
 
-    const session = getSession();
-    if (session?.role === "superadmin" || isSuperAdmin()) {
-      router.replace("/admin");
-    } else if (session?.role === "owner") {
-      router.replace("/dashboard");
-    }
+    void fetchSuperAdminSession().then((isSuperAdmin) => {
+      if (isSuperAdmin) {
+        router.replace("/admin");
+        return;
+      }
+
+      const session = getSession();
+      if (session?.role === "owner") {
+        router.replace("/dashboard");
+      }
+    });
   }, [authReady, router]);
 
   async function handleSignIn() {
@@ -37,7 +41,13 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      if (loginSuperAdmin(identifier.trim(), password)) {
+      const loggedInAsSuperAdmin = await loginSuperAdmin(
+        identifier.trim(),
+        password,
+      );
+
+      if (loggedInAsSuperAdmin) {
+        clearSession();
         await signOutFirebase();
         router.push("/admin");
         return;

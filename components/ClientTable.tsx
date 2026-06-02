@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Bell, Check, Trash2 } from "lucide-react";
+import { AlertTriangle, Bell, Check, History, Trash2 } from "lucide-react";
 import type { DerivedClient } from "@/lib/types";
 import {
   formatDate,
@@ -13,6 +13,7 @@ import { Badge } from "./ui/Badge";
 interface ClientTableProps {
   clients: DerivedClient[];
   onMarkPaid: (client: DerivedClient) => void;
+  onViewHistory: (client: DerivedClient) => void;
   onDelete: (client: DerivedClient) => void;
   onReminder: (client: DerivedClient) => void;
 }
@@ -20,6 +21,7 @@ interface ClientTableProps {
 export function ClientTable({
   clients,
   onMarkPaid,
+  onViewHistory,
   onDelete,
   onReminder,
 }: ClientTableProps) {
@@ -40,6 +42,7 @@ export function ClientTable({
             key={client.id}
             client={client}
             onMarkPaid={onMarkPaid}
+            onViewHistory={onViewHistory}
             onDelete={onDelete}
             onReminder={onReminder}
           />
@@ -92,6 +95,7 @@ export function ClientTable({
                   <ActionButtons
                     client={client}
                     onMarkPaid={onMarkPaid}
+                    onViewHistory={onViewHistory}
                     onDelete={onDelete}
                     onReminder={onReminder}
                   />
@@ -108,6 +112,7 @@ export function ClientTable({
 function ClientCard({
   client,
   onMarkPaid,
+  onViewHistory,
   onDelete,
   onReminder,
 }: {
@@ -158,6 +163,7 @@ function ClientCard({
         <ActionButtons
           client={client}
           onMarkPaid={onMarkPaid}
+          onViewHistory={onViewHistory}
           onDelete={onDelete}
           onReminder={onReminder}
         />
@@ -220,15 +226,25 @@ function OverdueCell({ client }: { client: DerivedClient }) {
 function ActionButtons({
   client,
   onMarkPaid,
+  onViewHistory,
   onDelete,
   onReminder,
 }: {
   client: DerivedClient;
-} & Pick<ClientTableProps, "onMarkPaid" | "onDelete" | "onReminder">) {
+} & Pick<
+  ClientTableProps,
+  "onMarkPaid" | "onViewHistory" | "onDelete" | "onReminder"
+>) {
   const hasFeesDue = client.feesDue > 0;
 
   return (
     <div className="flex items-center gap-1">
+      <IconButton
+        label="Payment history"
+        onClick={() => onViewHistory(client)}
+      >
+        <History className="h-4 w-4" />
+      </IconButton>
       {hasFeesDue && (
         <>
           <IconButton

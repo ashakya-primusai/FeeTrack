@@ -40,32 +40,38 @@ function toDateString(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Full calendar months since subscription ended (min 1 once overdue) */
-export function renewalMonthsOwed(dueDate: Date, today: Date): number {
-  if (today <= dueDate) return 0;
+const DAYS_PER_BILLING_MONTH = 30;
 
-  let months =
-    (today.getFullYear() - dueDate.getFullYear()) * 12 +
-    (today.getMonth() - dueDate.getMonth());
+function addDaysToDate(dateStr: string, days: number): string {
+  const d = parseLocalDate(dateStr);
+  d.setDate(d.getDate() + days);
+  return toDateString(d);
+}
 
-  if (today.getDate() < dueDate.getDate()) {
-    months--;
-  }
+/** Subscription end date using 30-day months (matches overdue billing) */
+function computeDueDate(startDateStr: string, subscriptionMonths: number): string {
+  return addDaysToDate(
+    startDateStr,
+    subscriptionMonths * DAYS_PER_BILLING_MONTH,
+  );
+}
 
-  return Math.max(1, months);
+/** 1 day past due = 1 month; each extra 30 days adds another month (119 days → 4 mo) */
+export function renewalMonthsOwed(daysPastDue: number): number {
+  if (daysPastDue <= 0) return 0;
+  return Math.floor(daysPastDue / DAYS_PER_BILLING_MONTH) + 1;
 }
 
 export function calculateFeesDue(
   client: Client,
   subscriptionEnded: boolean,
-  dueDate: Date,
-  today: Date,
+  daysPastDue: number,
   paidForPeriod: boolean,
 ): number {
   const totalFee = client.monthlyFee * client.subscriptionMonths;
 
   if (subscriptionEnded) {
-    const months = renewalMonthsOwed(dueDate, today);
+    const months = renewalMonthsOwed(daysPastDue);
     return client.monthlyFee * months;
   }
 
@@ -80,10 +86,10 @@ export function deriveClient(client: Client): DerivedClient {
   const totalFee = client.monthlyFee * client.subscriptionMonths;
   const paidForPeriod = client.amountPaid >= totalFee;
 
-  const start = parseLocalDate(client.startDate);
-  const dueDate = new Date(start);
-  dueDate.setMonth(dueDate.getMonth() + client.subscriptionMonths);
-  const dueDateStr = toDateString(dueDate);
+  const dueDateStr = computeDueDate(
+    client.startDate,
+    client.subscriptionMonths,
+  );
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -93,13 +99,12 @@ export function deriveClient(client: Client): DerivedClient {
   const diffDays = Math.floor(diffMs / 86_400_000);
   const subscriptionEnded = diffDays > 0;
   const daysPastDue = subscriptionEnded ? diffDays : 0;
-  const monthsOwed = subscriptionEnded ? renewalMonthsOwed(due, today) : 0;
+  const monthsOwed = subscriptionEnded ? renewalMonthsOwed(daysPastDue) : 0;
 
   const feesDue = calculateFeesDue(
     client,
     subscriptionEnded,
-    due,
-    today,
+    daysPastDue,
     paidForPeriod,
   );
 
@@ -134,9 +139,12 @@ export function applyPartialPayment(
   client: Client,
   monthsPaid: number,
   amount: number,
+  updateMonthlyFee: boolean,
 ): Client {
   const derived = deriveClient(client);
-  const monthlyFee = amount / monthsPaid;
+  const monthlyFee = updateMonthlyFee
+    ? amount / monthsPaid
+    : client.monthlyFee;
 
   if (derived.subscriptionEnded) {
     return {
@@ -148,13 +156,15 @@ export function applyPartialPayment(
     };
   }
 
-  const totalFee = client.monthlyFee * client.subscriptionMonths;
+  const totalFee = monthlyFee * client.subscriptionMonths;
   const newAmountPaid = Math.min(totalFee, client.amountPaid + amount);
 
   return {
     ...client,
     amountPaid: newAmountPaid,
-    monthlyFee: resolveMonthlyFee(newAmountPaid, client.subscriptionMonths),
+    monthlyFee: updateMonthlyFee
+      ? resolveMonthlyFee(newAmountPaid, client.subscriptionMonths)
+      : client.monthlyFee,
   };
 }
 

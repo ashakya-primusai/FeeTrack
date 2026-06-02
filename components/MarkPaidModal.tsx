@@ -15,7 +15,11 @@ import { Modal } from "./ui/Modal";
 interface MarkPaidModalProps {
   client: DerivedClient | null;
   onClose: () => void;
-  onConfirm: (monthsPaid: number, amount: number) => Promise<void>;
+  onConfirm: (
+    monthsPaid: number,
+    amount: number,
+    updateMonthlyFee: boolean,
+  ) => Promise<void>;
 }
 
 export function MarkPaidModal({
@@ -24,7 +28,8 @@ export function MarkPaidModal({
   onConfirm,
 }: MarkPaidModalProps) {
   const [monthsPaid, setMonthsPaid] = useState("1");
-  const [amount, setAmount] = useState("");
+  const [updateMonthlyFee, setUpdateMonthlyFee] = useState(false);
+  const [monthlyFeeInput, setMonthlyFeeInput] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -34,42 +39,47 @@ export function MarkPaidModal({
   useEffect(() => {
     if (!client) return;
 
-    const defaultMonths = isOverdue
-      ? 1
-      : client.subscriptionMonths;
-    const suggestedAmount = isOverdue
-      ? client.monthlyFee * defaultMonths
-      : client.feesDue > 0
-        ? client.feesDue
-        : client.totalFee - client.amountPaid;
+    const defaultMonths = isOverdue ? 1 : client.subscriptionMonths;
 
     setMonthsPaid(String(defaultMonths));
-    setAmount(String(suggestedAmount));
+    setMonthlyFeeInput(String(client.monthlyFee));
+    setUpdateMonthlyFee(false);
     setError("");
     setSaving(false);
   }, [client, isOverdue]);
 
+  const months = Number(monthsPaid) || 0;
+
+  const effectiveMonthlyFee = useMemo(() => {
+    if (!client) return 0;
+    if (updateMonthlyFee) {
+      const entered = Number(monthlyFeeInput);
+      return entered > 0 ? entered : client.monthlyFee;
+    }
+    return client.monthlyFee;
+  }, [client, updateMonthlyFee, monthlyFeeInput]);
+
+  const amount = months > 0 ? effectiveMonthlyFee * months : 0;
+
   const preview = useMemo(() => {
-    if (!client) return null;
+    if (!client || !months || !amount) return null;
 
-    const months = Number(monthsPaid) || 0;
-    const paid = Number(amount) || 0;
-    if (!months || !paid) return null;
-
-    const updated = applyPartialPayment(client as Client, months, paid);
+    const updated = applyPartialPayment(
+      client as Client,
+      months,
+      amount,
+      updateMonthlyFee,
+    );
     const derived = deriveClient(updated);
-
-    const monthsRemaining = isOverdue
-      ? Math.max(0, client.renewalMonthsOwed - months)
-      : 0;
 
     return {
       newDueDate: formatDate(derived.dueDate),
-      monthlyFee: paid / months,
+      monthlyFee: effectiveMonthlyFee,
+      amount,
       feesDue: derived.feesDue,
-      monthsRemaining,
+      monthsRemaining: isOverdue ? derived.renewalMonthsOwed : 0,
     };
-  }, [client, monthsPaid, amount, isOverdue]);
+  }, [client, months, amount, effectiveMonthlyFee, updateMonthlyFee, isOverdue]);
 
   function handleClose() {
     if (saving) return;
@@ -79,30 +89,27 @@ export function MarkPaidModal({
   async function handleConfirm() {
     if (!client) return;
 
-    const months = Number(monthsPaid);
-    const paid = Number(amount);
-
     if (!months || months < 1) {
-      setError("Enter months paid.");
+      setError("Select months paid.");
       return;
     }
     if (isOverdue && months > maxMonths) {
       setError(`Cannot exceed ${maxMonths} months currently due.`);
       return;
     }
-    if (!paid || paid <= 0) {
-      setError("Enter amount paid.");
+    if (updateMonthlyFee && effectiveMonthlyFee <= 0) {
+      setError("Enter a valid monthly fee.");
       return;
     }
-    if (paid % months !== 0) {
-      setError(`Amount must divide evenly across ${months} month(s).`);
+    if (!amount || amount <= 0) {
+      setError("Amount could not be calculated.");
       return;
     }
 
     setSaving(true);
     setError("");
     try {
-      await onConfirm(months, paid);
+      await onConfirm(months, amount, updateMonthlyFee);
       onClose();
     } catch (err) {
       setError(
@@ -152,11 +159,7 @@ export function MarkPaidModal({
             value={monthsPaid}
             disabled={saving}
             onChange={(e) => {
-              const m = Number(e.target.value);
               setMonthsPaid(e.target.value);
-              if (isOverdue) {
-                setAmount(String(client.monthlyFee * m));
-              }
               setError("");
             }}
             className="w-full rounded-md border border-gray-200 px-3 py-2.5 text-base text-gray-900 outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e] disabled:bg-gray-50"
@@ -172,33 +175,63 @@ export function MarkPaidModal({
           </select>
         </label>
 
-        <label className="block">
-          <span className="mb-1 block text-xs text-gray-500">
-            Amount paid (₹) <span className="text-red-500">*</span>
-          </span>
+        <label className="flex cursor-pointer items-center gap-3 rounded-md border border-gray-200 px-3 py-3">
           <input
-            type="number"
-            inputMode="numeric"
-            value={amount}
+            type="checkbox"
+            checked={updateMonthlyFee}
             disabled={saving}
             onChange={(e) => {
-              setAmount(e.target.value);
+              setUpdateMonthlyFee(e.target.checked);
+              if (!e.target.checked && client) {
+                setMonthlyFeeInput(String(client.monthlyFee));
+              }
               setError("");
             }}
-            className="w-full rounded-md border border-gray-200 px-3 py-2.5 text-base text-gray-900 outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e] disabled:bg-gray-50"
+            className="h-4 w-4 rounded border-gray-300"
           />
-          <span className="mt-1 block text-xs text-gray-400">
-            Due date extends by months paid from current due date
-          </span>
+          <span className="text-sm text-gray-900">Update monthly fee?</span>
         </label>
+
+        {updateMonthlyFee ? (
+          <label className="block">
+            <span className="mb-1 block text-xs text-gray-500">
+              Monthly fee (₹) <span className="text-red-500">*</span>
+            </span>
+            <input
+              type="number"
+              inputMode="numeric"
+              value={monthlyFeeInput}
+              disabled={saving}
+              onChange={(e) => {
+                setMonthlyFeeInput(e.target.value);
+                setError("");
+              }}
+              className="w-full rounded-md border border-gray-200 px-3 py-2.5 text-base text-gray-900 outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e] disabled:bg-gray-50"
+            />
+          </label>
+        ) : (
+          <div className="rounded-md bg-gray-50 px-3 py-2.5 text-sm text-gray-600">
+            Monthly fee:{" "}
+            <span className="font-medium text-gray-900">
+              {formatINR(client.monthlyFee)}/mo
+            </span>
+          </div>
+        )}
+
+        <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-3">
+          <span className="block text-xs text-gray-500">Amount paid (₹)</span>
+          <span className="mt-1 block text-lg font-semibold text-gray-900">
+            {amount > 0 ? formatINR(amount) : "—"}
+          </span>
+          <span className="mt-1 block text-xs text-gray-400">
+            {months} {months === 1 ? "month" : "months"} ×{" "}
+            {formatINR(effectiveMonthlyFee)}/mo
+          </span>
+        </div>
 
         {preview && (
           <div className="rounded-lg bg-gray-100 p-4 text-sm">
             <dl className="grid grid-cols-2 gap-2">
-              <dt className="text-gray-500">Monthly fee</dt>
-              <dd className="font-medium text-gray-900">
-                {formatINR(preview.monthlyFee)}/mo
-              </dd>
               <dt className="text-gray-500">New due date</dt>
               <dd className="font-medium text-gray-900">
                 {preview.newDueDate}

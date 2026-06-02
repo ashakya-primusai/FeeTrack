@@ -5,11 +5,21 @@ import { AddClientModal } from "@/components/AddClientModal";
 import { ClientTable } from "@/components/ClientTable";
 import { FilterBar } from "@/components/FilterBar";
 import { MarkPaidModal } from "@/components/MarkPaidModal";
+import { PaymentHistoryModal } from "@/components/PaymentHistoryModal";
 import { StatsRow } from "@/components/StatsRow";
 import { Toast, type ToastItem } from "@/components/ui/Toast";
 import { useClients, useClientsReady } from "@/lib/clients-store";
 import type { DerivedClient, FilterType } from "@/lib/types";
 import { deleteClient, updateClient } from "@/lib/storage";
+import {
+  addPayment,
+  buildPayment,
+  deletePaymentsForClient,
+} from "@/lib/payments-db";
+import {
+  getPaymentsForClient,
+  usePayments,
+} from "@/lib/payments-store";
 import {
   applyPartialPayment,
   deriveClient,
@@ -19,11 +29,15 @@ import {
 
 export default function DashboardPage() {
   const clients = useClients();
+  const payments = usePayments();
   const clientsReady = useClientsReady();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [markPaidClient, setMarkPaidClient] = useState<DerivedClient | null>(
+    null,
+  );
+  const [historyClient, setHistoryClient] = useState<DerivedClient | null>(
     null,
   );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -62,18 +76,46 @@ export default function DashboardPage() {
   }, [derived, search, filter]);
 
   async function handleDelete(clientId: string, name: string) {
+    await deletePaymentsForClient(clientId);
     await deleteClient(clientId);
     showToast(`${name} removed.`);
   }
 
-  async function handlePayment(monthsPaid: number, amount: number) {
+  async function handlePayment(
+    monthsPaid: number,
+    amount: number,
+    updateMonthlyFee: boolean,
+  ) {
     if (!markPaidClient) return;
 
     const raw = clients.find((c) => c.id === markPaidClient.id);
     if (!raw) return;
 
-    const updated = applyPartialPayment(raw, monthsPaid, amount);
-    await updateClient(updated);
+    const monthlyFee = updateMonthlyFee
+      ? amount / monthsPaid
+      : raw.monthlyFee;
+
+    const updated = applyPartialPayment(
+      raw,
+      monthsPaid,
+      amount,
+      updateMonthlyFee,
+    );
+
+    await Promise.all([
+      updateClient(updated),
+      addPayment(
+        buildPayment({
+          businessId: raw.businessId,
+          clientId: raw.id,
+          amount,
+          monthsPaid,
+          monthlyFee,
+          updateMonthlyFee,
+          kind: markPaidClient.subscriptionEnded ? "renewal" : "partial",
+        }),
+      ),
+    ]);
 
     const after = deriveClient(updated);
     const name = `${markPaidClient.firstName} ${markPaidClient.lastName}`.trim();
@@ -109,6 +151,7 @@ export default function DashboardPage() {
         <ClientTable
           clients={filtered}
           onMarkPaid={(client) => setMarkPaidClient(client)}
+          onViewHistory={(client) => setHistoryClient(client)}
           onDelete={(client) =>
             handleDelete(
               client.id,
@@ -135,6 +178,17 @@ export default function DashboardPage() {
         client={markPaidClient}
         onClose={() => setMarkPaidClient(null)}
         onConfirm={handlePayment}
+      />
+
+      <PaymentHistoryModal
+        client={historyClient}
+        payments={
+          historyClient
+            ? getPaymentsForClient(payments, historyClient.id)
+            : []
+        }
+        isOpen={Boolean(historyClient)}
+        onClose={() => setHistoryClient(null)}
       />
 
       <Toast toasts={toasts} onDismiss={dismissToast} />

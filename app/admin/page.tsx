@@ -1,24 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { AddBusinessModal } from "@/components/AddBusinessModal";
+import { EditBusinessModal } from "@/components/EditBusinessModal";
+import { FeatureBadges } from "@/components/FeatureToggles";
 import { Toast, type ToastItem } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { useBusinesses, useBusinessesReady } from "@/lib/businesses-store";
+import type { Business } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
 export default function AdminPage() {
   const businesses = useBusinesses();
   const ready = useBusinessesReady();
-  const [modalOpen, setModalOpen] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editBusiness, setEditBusiness] = useState<Business | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   function showToast(message: string) {
-    setToasts((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), message },
-    ]);
+    setToasts((prev) => [...prev, { id: crypto.randomUUID(), message }]);
   }
 
   function dismissToast(id: string) {
@@ -40,10 +41,10 @@ export default function AdminPage() {
           <div>
             <h1 className="text-xl font-semibold text-gray-900">Businesses</h1>
             <p className="text-sm text-gray-500">
-              Create accounts for small business owners
+              Create accounts and control Clients / Leads access
             </p>
           </div>
-          <Button onClick={() => setModalOpen(true)}>
+          <Button onClick={() => setAddModalOpen(true)}>
             <span className="flex items-center gap-2">
               <Plus className="h-4 w-4" />
               Add business
@@ -59,12 +60,31 @@ export default function AdminPage() {
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
             <ul className="divide-y divide-gray-200">
               {businesses.map((business) => (
-                <li key={business.id} className="px-4 py-4">
-                  <p className="font-medium text-gray-900">{business.name}</p>
-                  <p className="mt-0.5 text-sm text-gray-500">{business.email}</p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    Created {formatDate(business.createdAt.slice(0, 10))}
-                  </p>
+                <li
+                  key={business.id}
+                  className="flex items-start justify-between gap-3 px-4 py-4"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900">{business.name}</p>
+                    <p className="mt-0.5 text-sm text-gray-500">
+                      {business.email}
+                    </p>
+                    <FeatureBadges
+                      clientsEnabled={business.clientsEnabled}
+                      leadsEnabled={business.leadsEnabled}
+                    />
+                    <p className="mt-2 text-xs text-gray-400">
+                      Created {formatDate(business.createdAt.slice(0, 10))}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditBusiness(business)}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
+                    aria-label={`Edit ${business.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -73,9 +93,18 @@ export default function AdminPage() {
       </div>
 
       <AddBusinessModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onAdded={(name) => showToast(`${name} created. Owner can sign in with their email.`)}
+        isOpen={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onAdded={(name) =>
+          showToast(`${name} created. Owner can sign in with their email.`)
+        }
+      />
+
+      <EditBusinessModal
+        business={editBusiness}
+        isOpen={Boolean(editBusiness)}
+        onClose={() => setEditBusiness(null)}
+        onSaved={(updated) => showToast(`${updated.name} updated.`)}
       />
 
       <Toast toasts={toasts} onDismiss={dismissToast} />

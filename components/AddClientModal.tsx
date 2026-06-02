@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { getOwnerSession } from "@/lib/auth";
 import { addClient } from "@/lib/storage";
+import { addPayment, buildPayment } from "@/lib/payments-db";
 import {
   DEFAULT_MONTHLY_FEE,
   deriveClient,
@@ -160,6 +161,22 @@ export function AddClientModal({
       };
 
       await addClient(client);
+
+      if (paid > 0) {
+        await addPayment(
+          buildPayment({
+            businessId: session.businessId,
+            clientId: client.id,
+            amount: paid,
+            monthsPaid: subscriptionMonths,
+            monthlyFee: fee,
+            updateMonthlyFee: false,
+            kind: "initial",
+            paidAt: `${form.startDate}T12:00:00.000Z`,
+          }),
+        );
+      }
+
       onAdded(client);
       setForm(defaultForm());
       setError("");
