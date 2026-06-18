@@ -5,6 +5,7 @@ import { AddClientModal } from "@/components/AddClientModal";
 import { ClientTable } from "@/components/ClientTable";
 import { FilterBar } from "@/components/FilterBar";
 import { MarkPaidModal } from "@/components/MarkPaidModal";
+import { OverdueWhatsAppModal } from "@/components/OverdueWhatsAppModal";
 import { PaymentHistoryModal } from "@/components/PaymentHistoryModal";
 import { StatsRow } from "@/components/StatsRow";
 import { Toast, type ToastItem } from "@/components/ui/Toast";
@@ -30,7 +31,6 @@ import {
 } from "@/lib/utils";
 import {
   buildOverdueReminderMessage,
-  openWhatsAppOverdueReminder,
   openWhatsAppReminder,
 } from "@/lib/whatsapp";
 
@@ -49,6 +49,7 @@ export default function DashboardPage() {
   const [historyClient, setHistoryClient] = useState<DerivedClient | null>(
     null,
   );
+  const [overdueModalOpen, setOverdueModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const showToast = useCallback((message: string) => {
@@ -91,34 +92,6 @@ export default function DashboardPage() {
 
   const gymName = business?.name ?? session?.businessName ?? "our gym";
   const reminderMessage = buildOverdueReminderMessage(gymName);
-
-  async function handleMsgOverdue() {
-    const result = await openWhatsAppOverdueReminder(
-      overdueClients.map((client) => client.phone),
-      reminderMessage,
-    );
-
-    if (!result) {
-      showToast("No valid phone numbers found for overdue clients.");
-      return;
-    }
-
-    if (result.mode === "single") {
-      showToast("WhatsApp opened with reminder for 1 overdue client.");
-      return;
-    }
-
-    if (result.copied) {
-      showToast(
-        `${result.count} numbers copied. WhatsApp opened — paste numbers when choosing recipients.`,
-      );
-      return;
-    }
-
-    showToast(
-      `WhatsApp opened for ${result.count} overdue clients. Copy numbers from the client list if needed.`,
-    );
-  }
 
   async function handleDelete(clientId: string, name: string) {
     await deletePaymentsForClient(clientId);
@@ -193,7 +166,7 @@ export default function DashboardPage() {
           onSearchChange={setSearch}
           onFilterChange={setFilter}
           onAddClick={() => setModalOpen(true)}
-          onMsgOverdueClick={handleMsgOverdue}
+          onMsgOverdueClick={() => setOverdueModalOpen(true)}
         />
         <ClientTable
           clients={filtered}
@@ -226,6 +199,16 @@ export default function DashboardPage() {
         client={markPaidClient}
         onClose={() => setMarkPaidClient(null)}
         onConfirm={handlePayment}
+      />
+
+      <OverdueWhatsAppModal
+        clients={overdueClients}
+        businessName={gymName}
+        isOpen={overdueModalOpen}
+        onClose={() => setOverdueModalOpen(false)}
+        onSent={(count) =>
+          showToast(`Opened WhatsApp for all ${count} overdue clients.`)
+        }
       />
 
       <PaymentHistoryModal
